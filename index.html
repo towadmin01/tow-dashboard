@@ -2323,7 +2323,7 @@ function breakdownCalc(kind, c, profile, flex, W){
   const recov = (pcomp && pcomp.applies) ? pcomp.share * Math.max(0, port - portBase) : 0, recPot = recov;
   adh.earned = recov;
   adh.why = c.adhoc > 0
-    ? `${c.adhoc} adhoc item(s) logged (each worth ${n1(itemV)} task points) &mdash; ` + (kind !== 'weekly' ? 'adhoc cover is applied inside each week&#39;s Portfolio result' : (recov > 0.0005 ? `<b>covers ${n1(coverTP)} of the ${n1(missedTP)} missed weekly task point(s) = +${(recov * 100).toFixed(1)} score point(s)</b> (a missed task still costs points)` : 'no missed weekly task to cover this week'))
+    ? `${c.adhoc} adhoc item(s) logged (each worth ${n1(itemV)} task points) &mdash; ` + (kind !== 'weekly' ? 'adhoc cover is applied inside each week&#39;s Portfolio result' : (recov > 0.0005 ? `<b>covers ${n1(coverTP)} of the ${n1(missedTP)} missed weekly task point(s) = +${(recov * 5).toFixed(2)} on the score</b> (a missed task still costs points)` : 'no missed weekly task to cover this week'))
     : 'no adhoc logged &mdash; nothing to cover missed weekly tasks';
   return { comps, late, recov, recPot, final: Math.max(0, Math.min(1, base - late)), target };
 }
@@ -2333,7 +2333,7 @@ function whyLost(kind, key, staff, row, b, c){
   const from = key, to = kind === 'weekly' ? addDaysKey(key, 6) : monthEndKey(key);
   const flex = DATA.flexSet.has(staff);
   b.comps.filter(x => x.applies && x.lost * 100 > 0.05).sort((x, y) => y.lost - x.lost).forEach(x => {
-    const pts = (x.lost * 100).toFixed(1);
+    const pts = (x.lost * 5).toFixed(2);
     let text = '', fix = '';
     if(x.key === 'port'){
       const t = splitTagged(row.deferred), da = splitTagged(row.deferredApproved);
@@ -2372,14 +2372,14 @@ function whyLost(kind, key, staff, row, b, c){
       fix = 'Submit your daily report every working day by ' + DATA.settings.lateAfter + ' (leave days are excluded).';
     } else if(x.key === 'adhoc'){
       const per = (x.share * 100 / b.target).toFixed(1);
-      text = `${c.adhoc} adhoc item(s) logged; ${n1(b.target)} earns full marks. Each item adds ${per} pts.${row.adhocItems && row.adhocItems !== '—' ? '<br><b>Logged:</b> ' + esc(row.adhocItems) : ''}`;
+      text = `${c.adhoc} adhoc item(s) logged; ${n1(b.target)} earns full marks. Each item adds ${(per / 20).toFixed(2)}.${row.adhocItems && row.adhocItems !== '—' ? '<br><b>Logged:</b> ' + esc(row.adhocItems) : ''}`;
       fix = 'Record work outside your listed tasks as adhoc each day (adhoc tasks or &ldquo;Other adhoc&rdquo;).';
     }
     items.push({name: x.name, pts, text, fix});
   });
   if(b.late > 0){
     const si = submissionIssues(staff, from, to);
-    items.push({name: 'Late-report penalty', pts: (b.late * 100).toFixed(1), text: `${(DATA.settings.latePen * 100).toFixed(1)} pt per report sent after ${DATA.settings.lateAfter}${si.late.length ? ': ' + si.late.map(l => fmtDay(l.d)).join(', ') : ''}.`, fix: 'Submit by 7:30pm.'});
+    items.push({name: 'Late-report penalty', pts: (b.late * 5).toFixed(2), text: `${(DATA.settings.latePen * 5).toFixed(2)} per report sent after ${DATA.settings.lateAfter}${si.late.length ? ': ' + si.late.map(l => fmtDay(l.d)).join(', ') : ''}.`, fix: 'Submit by 7:30pm.'});
   }
   return items;
 }
@@ -2404,13 +2404,13 @@ function breakdownHtml(kind, key, staff, compact){
     const pb = breakdownCalc(kind, prev.row.calc, prev.row.calc.profile, flex, W);
     const d = (row.score !== null ? row.score : b.final) - (prev.row.score !== null ? prev.row.score : pb.final);
     delta = ` &middot; ${d >= 0 ? '&#9650;' : '&#9660;'} ${(Math.abs(d) * 5).toFixed(2)} vs ${kind === 'weekly' ? 'last scored week' : 'last month'} (${sc(prev.row.score)})`;
-    const diffs = b.comps.map(x => { const o = pb.comps.find(y => y.key === x.key); return {name: x.name, d: (x.earned - (o ? o.earned : 0)) * 100}; }).filter(x => Math.abs(x.d) >= 0.5).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
-    if(diffs.length) moved = `<div class="bx-h">What changed since ${kind === 'weekly' ? 'last week' : 'last month'}</div><div class="bx-what">${diffs.map(x => `${esc(x.name)} <b>${x.d > 0 ? '+' : ''}${x.d.toFixed(1)} pts</b>`).join(' &middot; ')}</div>`;
+    const diffs = b.comps.map(x => { const o = pb.comps.find(y => y.key === x.key); return {name: x.name, d: (x.earned - (o ? o.earned : 0)) * 5}; }).filter(x => Math.abs(x.d) >= 0.025).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
+    if(diffs.length) moved = `<div class="bx-h">What changed since ${kind === 'weekly' ? 'last week' : 'last month'}</div><div class="bx-what">${diffs.map(x => `${esc(x.name)} <b>${x.d > 0 ? '+' : ''}${x.d.toFixed(2)}</b>`).join(' &middot; ')}</div>`;
   }
   const sheetNote = (row.score !== null && Math.abs(row.score - b.final) > 0.006)
     ? `<div class="bx-late">Note: the sheet has not been refreshed with the new four-part scoring yet, so this page may differ from the number shown. Run <b>manualRefresh</b> in the Apps Script.</div>` : '';
   const parts = b.comps.map(x => x.applies
-    ? `<div class="bx-part"><div class="bx-row"><span class="bx-name">${esc(x.name)}</span><span class="bx-pts">${(x.earned * 100).toFixed(1)} <small>of ${(x.share * 100).toFixed(1)} pts</small></span></div>
+    ? `<div class="bx-part"><div class="bx-row"><span class="bx-name">${esc(x.name)}</span><span class="bx-pts">${(x.earned * 5).toFixed(2)} <small>of ${(x.share * 5).toFixed(2)}</small></span></div>
         <div class="bx-bar ${barCls(x.value || 0)}"><i style="width:${Math.max(2, Math.round((x.value || 0) * 100))}%"></i></div>
         <div class="bx-what"><b>${pct(x.value)}</b> &mdash; ${x.what}</div></div>`
     : `<div class="bx-na">${esc(x.name)} &mdash; ${x.why || 'does not apply'}</div>`).join('');
@@ -2421,7 +2421,7 @@ function breakdownHtml(kind, key, staff, compact){
   if(mOpen.length && cc.fracM != null && cc.fracM < 0.999) heads.push(`<b>Monthly tasks not touched yet:</b> ${listJoin(mOpen)} &mdash; still time until the end of the month, so no effect on the score yet.`);
   if(qOpen.length && cc.fracQ != null && cc.fracQ < 0.999) heads.push(`<b>Quarterly tasks not touched yet:</b> ${listJoin(qOpen)} &mdash; still time until the end of the quarter, so no effect on the score yet.`);
   const headsHtml = heads.length ? `<div class="bx-h">Heads-up &mdash; not scored yet</div><div class="bx-ok">${heads.join('<br>')}</div>` : '';
-  const lostHtml = lost.length ? lost.map(l => `<div class="bx-lost"><div class="t">${esc(l.name)} <span>&minus;${l.pts} pts</span></div>${l.text}${l.fix ? `<div class="fix">&#10148; ${l.fix}</div>` : ''}</div>`).join('')
+  const lostHtml = lost.length ? lost.map(l => `<div class="bx-lost"><div class="t">${esc(l.name)} <span>&minus;${l.pts}</span></div>${l.text}${l.fix ? `<div class="fix">&#10148; ${l.fix}</div>` : ''}</div>`).join('')
     : '<div class="bx-ok">Nothing was lost &mdash; every part that applies is at 100%.</div>';
   const lists = (lab, v) => v && v !== '—' ? `<div class="sec"><b>${lab}</b><span class="taskline">${esc(v)}</span></div>` : '';
   const wtxt = Object.assign({}, ...b.comps.filter(x => x.applies).map(x => ({[x.key]: Math.round(x.share * 100)})));
@@ -2460,7 +2460,7 @@ function summarizePeriods(staff, kind, fromKey, toKey){
   const missed = {};
   rows.forEach(({row}) => {
     const b = breakdownCalc(kind, row.calc, row.calc.profile, flex, DATA.weights);
-    b.comps.forEach(x => { nameOf[x.key] = x.name; if(x.applies) lostSum[x.key] = (lostSum[x.key] || 0) + x.lost * 100; });
+    b.comps.forEach(x => { nameOf[x.key] = x.name; if(x.applies) lostSum[x.key] = (lostSum[x.key] || 0) + x.lost * 5; });
     late += (b.late > 0 ? Math.round(b.late / (DATA.settings.latePen || 0.005)) : 0);
     adhocTot += row.calc.adhoc || 0;
     const t = splitTagged(row.deferred); t.w.concat(kind === 'monthly' ? t.m : []).forEach(n => { missed[n] = (missed[n] || 0) + 1; });
@@ -2473,7 +2473,7 @@ function summarizePeriods(staff, kind, fromKey, toKey){
   const nm = ({port:'Portfolio',plan:'Planning',sub:'Submission',adhoc:'Adhoc'});
   const L = [];
   L.push(`<b>Average ${sc(avg)}</b> &middot; ${n} ${unit}${n > 1 ? 's' : ''}`);
-  L.push(loss.length ? `Lost on: ${loss.map(x => `${nm[x.k]} <b>&minus;${x.v.toFixed(1)}</b>`).join(' &middot; ')} <span class="ys-u">pts per ${unit}</span>` : 'Nearly all points earned');
+  L.push(loss.length ? `Lost on: ${loss.map(x => `${nm[x.k]} <b>&minus;${x.v.toFixed(2)}</b>`).join(' &middot; ')} <span class="ys-u">score lost per ${unit}</span>` : 'Nearly all points earned');
   const top = Object.keys(missed).sort((a, b) => missed[b] - missed[a]).slice(0, 3).filter(k => missed[k] >= 2);
   if(top.length) L.push(`Often undone: ${top.map(k => `${esc(k)} (${missed[k]}&times;)`).join(', ')}`);
   if(late) L.push(`Late reports: <b>${late}</b>`);
@@ -2740,8 +2740,8 @@ function rlDefaultPeriod(){ const i = reviewDueInfo(); if(i) return i.c.id; retu
 function rlMessage(st, link, per){
   const first = String(st).replace(/^Ps\.\s*/, '');
   return per === 'mid'
-    ? `Hi ${first}, please complete your Mid-Year Checkpoint self-review using your personal link (please do not share it): ${link}\nThis is for reference only and will not affect your final score. Rate yourself 1-5 for each area, then press Submit. Thank you!`
-    : `Hi ${first}, please complete your Year-End Evaluation self-review using your personal link (please do not share it): ${link}\nThis is the final evaluation and counts toward your final score. Rate yourself 1-5 for each area, then press Submit. Thank you!`;
+    ? `Hi ${first}! 🙏 We are halfway through the year, and we want to say thank you — you have been a blessing to TOW and your faithful work is seen and appreciated. Keep pressing on, the best is still ahead! 💪\n\nWhen you have a few quiet minutes, please reflect on how the year is going using your personal link (please keep it private):\n${link}\n\nThis is a checkpoint to encourage and guide us — it does not affect your final score. Rate yourself 1 to 5 for each area, then press Submit. God bless! 😊`
+    : `Hi ${first}! 🙏 As the year comes to a close, thank you for your faithful service and heart for TOW — you have done a good job this year, and we are grateful for you.\n\nPlease take a few quiet minutes to reflect and complete your Year-End self-review using your personal link (please keep it private):\n${link}\n\nJust rate yourself honestly from 1 to 5 for each area, then press Submit. Thank you, and God bless! 😊`
 }
 async function renderReviewLinks(reload){
   const box = document.getElementById('reviewLinks'); if(!box) return;
