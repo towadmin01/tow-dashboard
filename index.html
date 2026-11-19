@@ -923,7 +923,7 @@ async function loadLiveData(){
   });
   let flexSet = new Set(flexRows.map(r => String(r['Staff Name'] || r['Staff'] || '').trim()).filter(Boolean));
   // ---- Settings tab (single place to change how scoring works) ----
-  const SET = {fromSheet:false, latePen:.005, lateAfter:'19:30', earlyBefore:'17:30', adhocWeek:5, adhocMonth:20, bonusOnly:true, qStart:.667, good:.8, ok:.7, lateSame:.5, late1:1.5, late2:2.5, missDay:3.75, planDay:3.75, revNote:'Increment and bonus amounts are subject to the Church\u2019s financial standing.', revBands:[{from:4.5,level:'Outstanding',inc:'6%',bonus:'1.5 months'},{from:3.8,level:'Exceeds Expectations',inc:'4\u20135%',bonus:'1 month'},{from:3,level:'Meets Expectations',inc:'2\u20133%',bonus:'0.5 month'},{from:2,level:'Below Expectations',inc:'0\u20131%',bonus:'Discretionary'},{from:0,level:'Needs Improvement',inc:'None',bonus:'None'}], lateFrom:'2026-09-21', catchup:5, adhocRec:1, adhocItem:3, adhocCap:.6,
+  const SET = {fromSheet:false, latePen:.005, lateAfter:'19:30', earlyBefore:'17:30', adhocWeek:5, adhocMonth:20, bonusOnly:true, qStart:.667, good:.8, ok:.6, lateSame:.5, late1:1.5, late2:2.5, missDay:3.75, planDay:3.75, revNote:'Increment and bonus amounts are subject to the Church\u2019s financial standing.', revBands:[{from:4.5,level:'Outstanding',inc:'6%',bonus:'1.5 months'},{from:3.8,level:'Exceeds Expectations',inc:'4\u20135%',bonus:'1 month'},{from:3,level:'Meets Expectations',inc:'2\u20133%',bonus:'0.5 month'},{from:2,level:'Below Expectations',inc:'0\u20131%',bonus:'Discretionary'},{from:0,level:'Needs Improvement',inc:'None',bonus:'None'}], lateFrom:'2026-09-21', catchup:5, adhocRec:1, adhocItem:3, adhocCap:.6,
                goLive:'2026-10-01', trial:'2027-01-01', mid:'06-30', final:'12-31', email:'', schedules:[]};
   if(settingsGrid && settingsGrid.length > 10){
     // rows are found by their LABEL (the CSV feed can drop or shift blank/title rows, so fixed row numbers are not safe)
@@ -1203,6 +1203,10 @@ function ratingClass(rating){
   if(rating.startsWith('2')) return 'mid';
   return 'low';
 }
+function sc(v){
+  if(v === null || v === undefined || v === '') return '—';
+  return (Math.round(v*500)/100).toFixed(2);
+}
 function pct(v){
   if(v === null || v === undefined || v === '') return '—';
   return (Math.round(v*1000)/10) + '%';
@@ -1220,11 +1224,11 @@ function periodLegendHtml(inModal){
   let op = true; try{ op = localStorage.getItem('tow_lg') !== '0'; }catch(e){}
   return `<details class="${inModal ? 'bx-legend lg2' : 'card lg2'}"${op ? ' open' : ''} ontoggle="try{localStorage.setItem('tow_lg', this.open ? '1' : '0')}catch(e){}"><summary class="lg2-t">How to read</summary>
     <ul>
-      <li>Every score is out of <b>100 points</b>, shared between the parts that apply to each person.</li>
+      <li>Worked out in <b>100 points</b>, shown as a score out of <b>5</b> (points &divide; 20).</li>
       <li><b>Portfolio</b> &mdash; tasks done. Each part earns points in proportion to the result.</li>
       <li><b>Planning</b> &mdash; plan the next working day, then report on that plan.</li>
       <li><b>Submission</b> &mdash; daily report in by 19:30. Late: &minus;${q(S.lateSame)} / &minus;${q(S.late1)} / &minus;${q(S.late2)} pt. No report: &minus;${q(S.missDay)} pt.</li>
-      <li><b>Adhoc</b> only covers missed <i>weekly</i> tasks, at a lower value. Max score 100%.</li>
+      <li><b>Adhoc</b> only covers missed <i>weekly</i> tasks, at a lower value. Max score 5.00.</li>
       <li>Monthly tasks count after the month ends; quarterly after the quarter ends.</li>
     </ul>
     <div class="lg2-a">&#10148; Report every planned task the next working day: <b>Completed</b> / <b>In Progress</b> / <b>Deferred (Approved)</b> + reason. Leave it out of the plan if you won&rsquo;t do it. Always list your plan for the next working day.</div>
@@ -1244,7 +1248,7 @@ function renderPeriod(view, key){
           <div class="dept">${deptPos(r.staff, r.dept)}</div>
         </div>
         <div style="text-align:right">
-          <div class="score${ck}"${bd}>${pct(r.score)}</div>
+          <div class="score${ck}"${bd}>${sc(r.score)}</div>
           <span class="badge ${ratingClass(r.rating)}">${esc((r.rating||'').replace(/^\d - /,''))}</span>
         </div>
       </div>
@@ -1318,13 +1322,13 @@ function renderYTD(){
       <div class="split">
         <div class="splitcol">
           <div class="lbl">Avg Weekly</div>
-          <div class="val">${pct(a.avgWeekly)}</div>
+          <div class="val">${sc(a.avgWeekly)}</div>
           <div class="sub">${a.weeksCounted} weeks &middot; <span class="badge ${ratingClass(ratingFromScore(a.avgWeekly))}">${ratingFromScore(a.avgWeekly).replace(/^\d - /,'')}</span></div>
           <div class="ys">${summarizePeriods(staff, 'weekly', ytdFromKey, ytdToKey)}</div>
         </div>
         <div class="splitcol">
           <div class="lbl">Avg Monthly</div>
-          <div class="val">${pct(a.avgMonthly)}</div>
+          <div class="val">${sc(a.avgMonthly)}</div>
           <div class="sub">${a.monthsCounted} months &middot; <span class="badge ${ratingClass(ratingFromScore(a.avgMonthly))}">${ratingFromScore(a.avgMonthly).replace(/^\d - /,'')}</span></div>
           <div class="ys">${summarizePeriods(staff, 'monthly', ytdFromKey, ytdToKey)}</div>
         </div>
@@ -1634,7 +1638,7 @@ function buildCsvForCurrentView(){
     const key = document.getElementById('picker').value;
     dataRows = ROWS[currentTab][key] || [];
     headers = ['Staff','Department','Score','Rating','Reason','Completed','In Progress','Deferred'];
-    rows = dataRows.map(r => [r.staff, r.dept, pct(r.score), (r.rating||'').replace(/^\d - /,''), r.reason||'', r.completed||'', r.inprogress||'', r.deferred||'']);
+    rows = dataRows.map(r => [r.staff, r.dept, sc(r.score), (r.rating||'').replace(/^\d - /,''), r.reason||'', r.completed||'', r.inprogress||'', r.deferred||'']);
   } else if(currentTab === 'maint'){
     headers = ['Date','Report','Staff','Task','What was done','Day remarks'];
     rows = maintEntries().map(r => [r.date, r.report, r.staff, r.task, r.remark, r.dayRemark]);
@@ -1642,7 +1646,7 @@ function buildCsvForCurrentView(){
     headers = ['Staff','Department','Weeks Counted','Avg Weekly Score','Weekly Rating','Months Counted','Avg Monthly Score','Monthly Rating','Status'];
     rows = Object.keys(DATA.accum).map(staff => {
       const a = scopedAccum(staff), base = DATA.accum[staff];
-      return [staff, base.dept, a.weeksCounted, pct(a.avgWeekly), ratingFromScore(a.avgWeekly).replace(/^\d - /,''), a.monthsCounted, pct(a.avgMonthly), ratingFromScore(a.avgMonthly).replace(/^\d - /,''), 'From ' + fmtMonth(ytdFromKey || getScoreFrom())];
+      return [staff, base.dept, a.weeksCounted, sc(a.avgWeekly), ratingFromScore(a.avgWeekly).replace(/^\d - /,''), a.monthsCounted, sc(a.avgMonthly), ratingFromScore(a.avgMonthly).replace(/^\d - /,''), 'From ' + fmtMonth(ytdFromKey || getScoreFrom())];
     });
   }
   const lines = [headers.map(csvEscape).join(',')].concat(rows.map(r => r.map(csvEscape).join(',')));
@@ -1744,7 +1748,7 @@ function openYtdDetail(staff){
   body.innerHTML = `
     <div class="ytd-section-title">Weekly Average (${esc(per)})</div>
     <div class="ytd-score-row">
-      <span class="val">${pct(a.avgWeekly)}</span>
+      <span class="val">${sc(a.avgWeekly)}</span>
       <span class="badge ${ratingClass(ratingFromScore(a.avgWeekly))}">${ratingFromScore(a.avgWeekly).replace(/^\d - /,'')}</span>
     </div>
     <div class="ys">${summarizePeriods(staff, 'weekly', from, to)}</div>
@@ -1752,7 +1756,7 @@ function openYtdDetail(staff){
 
     <div class="ytd-section-title">Monthly Average (${esc(per)})</div>
     <div class="ytd-score-row">
-      <span class="val">${pct(a.avgMonthly)}</span>
+      <span class="val">${sc(a.avgMonthly)}</span>
       <span class="badge ${ratingClass(ratingFromScore(a.avgMonthly))}">${ratingFromScore(a.avgMonthly).replace(/^\d - /,'')}</span>
     </div>
     <div class="ys">${summarizePeriods(staff, 'monthly', from, to)}</div>
@@ -2399,7 +2403,7 @@ function breakdownHtml(kind, key, staff, compact){
   if(prev){
     const pb = breakdownCalc(kind, prev.row.calc, prev.row.calc.profile, flex, W);
     const d = (row.score !== null ? row.score : b.final) - (prev.row.score !== null ? prev.row.score : pb.final);
-    delta = ` &middot; ${d >= 0 ? '&#9650;' : '&#9660;'} ${(Math.abs(d) * 100).toFixed(1)} pts vs ${kind === 'weekly' ? 'last scored week' : 'last month'} (${pct(prev.row.score)})`;
+    delta = ` &middot; ${d >= 0 ? '&#9650;' : '&#9660;'} ${(Math.abs(d) * 5).toFixed(2)} vs ${kind === 'weekly' ? 'last scored week' : 'last month'} (${sc(prev.row.score)})`;
     const diffs = b.comps.map(x => { const o = pb.comps.find(y => y.key === x.key); return {name: x.name, d: (x.earned - (o ? o.earned : 0)) * 100}; }).filter(x => Math.abs(x.d) >= 0.5).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
     if(diffs.length) moved = `<div class="bx-h">What changed since ${kind === 'weekly' ? 'last week' : 'last month'}</div><div class="bx-what">${diffs.map(x => `${esc(x.name)} <b>${x.d > 0 ? '+' : ''}${x.d.toFixed(1)} pts</b>`).join(' &middot; ')}</div>`;
   }
@@ -2421,7 +2425,7 @@ function breakdownHtml(kind, key, staff, compact){
     : '<div class="bx-ok">Nothing was lost &mdash; every part that applies is at 100%.</div>';
   const lists = (lab, v) => v && v !== '—' ? `<div class="sec"><b>${lab}</b><span class="taskline">${esc(v)}</span></div>` : '';
   const wtxt = Object.assign({}, ...b.comps.filter(x => x.applies).map(x => ({[x.key]: Math.round(x.share * 100)})));
-  return (compact ? `${sheetNote}` : `<div class="bx-top"><span class="val">${pct(row.score)}</span><span class="badge ${ratingClass(row.rating)}">${esc((row.rating || '').replace(/^\d - /, ''))}</span></div>
+  return (compact ? `${sheetNote}` : `<div class="bx-top"><span class="val">${sc(row.score)}<small style="font-size:13px;color:#6b7280;font-weight:500"> / 5</small></span><span class="badge ${ratingClass(row.rating)}">${esc((row.rating || '').replace(/^\d - /, ''))}</span></div>
     <div class="bx-sub">${esc(staff)} &middot; ${esc(label)}${delta}</div>${sheetNote}
     ${periodLegendHtml(true)}`) + `
     <div class="bx-h">How the score was built</div>${parts}
@@ -2468,12 +2472,12 @@ function summarizePeriods(staff, kind, fromKey, toKey){
   const lbl = k => kind === 'weekly' ? 'week of ' + fmtDay(addDaysKey(k, 1)) : fmtMonth(k);
   const nm = ({port:'Portfolio',plan:'Planning',sub:'Submission',adhoc:'Adhoc'});
   const L = [];
-  L.push(`<b>Average ${pct(avg)}</b> &middot; ${n} ${unit}${n > 1 ? 's' : ''}`);
+  L.push(`<b>Average ${sc(avg)}</b> &middot; ${n} ${unit}${n > 1 ? 's' : ''}`);
   L.push(loss.length ? `Lost on: ${loss.map(x => `${nm[x.k]} <b>&minus;${x.v.toFixed(1)}</b>`).join(' &middot; ')} <span class="ys-u">pts per ${unit}</span>` : 'Nearly all points earned');
   const top = Object.keys(missed).sort((a, b) => missed[b] - missed[a]).slice(0, 3).filter(k => missed[k] >= 2);
   if(top.length) L.push(`Often undone: ${top.map(k => `${esc(k)} (${missed[k]}&times;)`).join(', ')}`);
   if(late) L.push(`Late reports: <b>${late}</b>`);
-  if(n > 1) L.push(`Best ${lbl(best.key).replace(/^week of /,'')} <b>${pct(best.row.score)}</b> &middot; Lowest ${lbl(worst.key).replace(/^week of /,'')} <b>${pct(worst.row.score)}</b>`);
+  if(n > 1) L.push(`Best ${lbl(best.key).replace(/^week of /,'')} <b>${sc(best.row.score)}</b> &middot; Lowest ${lbl(worst.key).replace(/^week of /,'')} <b>${sc(worst.row.score)}</b>`);
   const s = L.map(x => `<div class="ys-l">${x}</div>`).join('');
   return s;
 }
@@ -2487,11 +2491,11 @@ function renderHowCalc(){
   document.getElementById('howcalcBody').innerHTML = `
     <div class="hc-nav"><a href="#hc-score">Score</a><a href="#hc-parts">Four parts</a><a href="#hcSim">Try it</a><a href="#hc-know">Good to know</a><a href="#hc-rating">Rating</a><a href="#hc-review">Annual review</a></div>
     <div class="card" id="hc-score"><div class="hc-title">The score in one line</div>
-      <div class="reason">Every week and month is <b>100 points</b>, shared between four parts. Each part earns its share in proportion to its result (80% of a 15-point part = 12 points).</div>
+      <div class="reason">Every week and month is worked out in <b>100 points</b>, shared between four parts. <b>Score out of 5 = points &divide; 20</b> (92 points = 4.60). Each part earns its share in proportion to its result (80% of a 15-point part = 12 points).</div>
       <table class="hc-table"><tr><th>Points</th><th>Portfolio</th><th>Planning</th><th>Submission</th><th>Adhoc</th></tr>${wr('Administration')}${wr('Pastoral')}</table>
       <ul class="hc-list" style="margin-top:8px">
         <li>Adhoc points sit inside Portfolio (Portfolio = 70). Flexible staff: Planning and Submission sit in Portfolio too.</li>
-        <li>A full-time person who does not plan or report loses those points. A score never goes above 100%.</li>
+        <li>A full-time person who does not plan or report loses those points. A score never goes above 5.00.</li>
         <li><b>Due dates:</b> weekly tasks every week; <b>monthly</b> after the month&rsquo;s last working day; <b>quarterly</b> after the quarter&rsquo;s. Until then an untouched task is only a heads-up.</li>
       </ul>
       <details class="hc-more"><summary>Worked example</summary><div class="reason">Submission = 15 points. A 4-day week, one report late the same day, 3 on time: (100+100+100+95) &divide; 4 = 98.75% &times; 15 = <b>14.8 points</b>.</div></details></div>
@@ -2521,9 +2525,9 @@ function renderHowCalc(){
       </ul></div>
 
     <div class="card" id="hc-rating"><div class="hc-title">Rating</div>
-      <table class="hc-table"><tr><td>${Math.round(DATA.settings.good*100)}% and above</td><td><span class="badge good">Good</span></td></tr>
-        <tr><td>${Math.round(DATA.settings.ok*100)}&ndash;${Math.round(DATA.settings.good*100)-1}%</td><td><span class="badge mid">Needs Improvement</span></td></tr>
-        <tr><td>Below ${Math.round(DATA.settings.ok*100)}%</td><td><span class="badge low">Immediate Attention</span></td></tr></table>
+      <table class="hc-table"><tr><td>${(DATA.settings.good*5).toFixed(1)} and above</td><td><span class="badge good">Good</span></td></tr>
+        <tr><td>${(DATA.settings.ok*5).toFixed(1)} to below ${(DATA.settings.good*5).toFixed(1)}</td><td><span class="badge mid">Needs Improvement</span></td></tr>
+        <tr><td>Below ${(DATA.settings.ok*5).toFixed(1)}</td><td><span class="badge low">Immediate Attention</span></td></tr></table>
       <div class="reason">YTD = the average of the completed, scored weeks (and months) from the month you choose on the YTD tab (it starts from the Sep revamp and remembers your choice on this device).</div></div>
 
     <div class="card" id="hc-review"><div class="hc-title">Annual review</div>
@@ -2835,7 +2839,7 @@ function ytdWeeksHtml(staff, from, to){
   const f7 = (from || DATA.months[0]).slice(0,7), t7 = (to || DATA.months[DATA.months.length - 1]).slice(0,7);
   const list = (DATA.weeklyRaw[staff] || []).filter(r => r.score !== null && r.wk <= TODAY_KEY && r.wk.slice(0,7) >= f7 && r.wk.slice(0,7) <= t7);
   if(!list.length) return '<div class="empty">No scored weeks yet.</div>';
-  return `<table class="breakdown-table bd"><tr><th>Week</th><th>Score</th><th></th></tr>${list.map(r => `<tr class="clickrow" data-bd="weekly|${r.wk}|${esc(staff)}"><td>${esc(fmtWeek(r.wk))}</td><td>${pct(r.score)}</td><td>&rsaquo;</td></tr>`).join('')}</table>`;
+  return `<table class="breakdown-table bd"><tr><th>Week</th><th>Score</th><th></th></tr>${list.map(r => `<tr class="clickrow" data-bd="weekly|${r.wk}|${esc(staff)}"><td>${esc(fmtWeek(r.wk))}</td><td>${sc(r.score)}</td><td>&rsaquo;</td></tr>`).join('')}</table>`;
 }
 document.addEventListener('click', (e) => {
   const bd = e.target.closest('[data-bd]');
@@ -2869,7 +2873,7 @@ function settingsEditCardHtml(){
       ${num(31, 'Day never reported (points lost)', S.missDay)}${num(32, 'Planning day missed (points lost)', S.planDay)}
       ${num(8, 'Adhoc items for full marks, per week', S.adhocWeek, 1)}${num(9, 'Adhoc items for full marks, per month', S.adhocMonth, 1)}
       ${num(29, 'Adhoc item value (task points)', S.adhocItem)}${num(30, 'Adhoc cap (share of a missed task, 0.6 = 60%)', S.adhocCap)}${num(28, 'Adhoc cover on/off (1 = on, 0 = off)', S.adhocRec, 1)}
-      ${num(12, 'Rating: Good from (0.8 = 80%)', S.good)}${num(13, 'Rating: Needs Improvement from (0.7 = 70%)', S.ok)}
+      ${num(12, 'Rating: Good from (0.8 = 4.0 of 5)', S.good)}${num(13, 'Rating: Needs Improvement from (0.6 = 3.0 of 5)', S.ok)}
     </table>
     <div class="hc-title" style="margin-top:12px">Annual review: increment &amp; bonus</div>
     <div class="reason">Highest score first. Leave a row empty to remove that level (minimum 2).</div>
@@ -2930,8 +2934,8 @@ function renderSettings(){
         ${kv('Adhoc for full marks', S.adhocWeek + ' per week &middot; ' + S.adhocMonth + ' per month')}
         ${kv('Adhoc cover', Math.round((S.adhocRec == null ? 1 : S.adhocRec) * 100) + '% &mdash; adhoc covers missed weekly tasks only (item value ' + (S.adhocItem == null ? 3 : S.adhocItem) + ' pts, up to ' + Math.round((S.adhocCap == null ? .6 : S.adhocCap) * 100) + '% of a missed task), capped at 100%')}
         ${kv('Quarterly tasks start counting', 'after ' + p(S.qStart) + ' of the quarter')}
-        ${kv('Rating: Good from', p(S.good))}
-        ${kv('Rating: Needs Improvement from', p(S.ok))}
+        ${kv('Rating: Good from', (S.good*5).toFixed(1) + ' / 5')}
+        ${kv('Rating: Needs Improvement from', (S.ok*5).toFixed(1) + ' / 5')}
         ${kv('Quarterly scoring starts', fmtShortDate(S.goLive))}
         ${kv('New-type pastoral tasks count from', fmtShortDate(S.trial))}
         ${kv('Mid-Year / Year-End review due', esc(S.mid) + ' &middot; ' + esc(S.final) + ' (MM-DD)')}
