@@ -852,7 +852,7 @@ function buildRemark(rows, periodLabel){
 
 const TODAY_KEY_EARLY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
 async function loadLiveData(){
-  const [rawDaily, weeklyCalc, monthlyCalc, weeklyTaskSummary, monthlyTaskSummary, taskReference, accumWeekly, accumMonthly, leaveLog, workdayCalendar, kpiWeightsRows, flexRows, maintRows, settingsGrid, rosterPos, emailRows, queueRows] = await Promise.all([
+  const [rawDaily, weeklyCalc, monthlyCalc, weeklyTaskSummary, monthlyTaskSummary, taskReference, accumWeekly, accumMonthly, leaveLog, workdayCalendar, kpiWeightsRows, flexRows, maintRows, settingsGrid, rosterPos, majorRows, emailRows, queueRows] = await Promise.all([
     fetchSheetRows('Raw Daily Log'),
     fetchSheetRows('Weekly Calc'),
     fetchSheetRows('Monthly Calc'),
@@ -868,6 +868,7 @@ async function loadLiveData(){
     fetchSheetRows('Maintenance Log').catch(() => []),
     fetchSheetGrid('Settings').catch(() => null),
     fetchRoster().catch(() => ({})),
+    fetchSheetRows('Major Missed', true).catch(() => []),
     fetchSheetRows('Email Log', true).catch(() => []),
     fetchSheetRows('Email Queue', true).catch(() => []),
   ]);
@@ -960,6 +961,7 @@ async function loadLiveData(){
     if(sched.length){ SET.schedules = sched; flexSet = new Set(sched.filter(x => /^flex/i.test(x.schedule)).map(x => x.staff)); }
   }
   SET.positions = rosterPos || {};
+  DATA.majorMissed = (majorRows || []).map(x => ({staff: String(x['Staff'] || '').trim(), kind: x['Type'], period: x['Period'], task: x['Task']})).filter(x => x.staff);
   const rosterOf = {}; SET.schedules.forEach(x => { rosterOf[x.staff] = x; });
   // is this person on the team on this date? (Start date / Last day come from the Settings roster)
   const activeOn = (staff, key) => { const x = rosterOf[staff]; return !x || ((!x.start || key >= x.start) && (!x.last || key <= x.last)); };
@@ -1964,7 +1966,8 @@ function computeReviewScore(staff){
   document.getElementById('reviewBlendTable').innerHTML = [
     ['Daily KPI (60%)', (dailyReportingScore*0.6).toFixed(2), 'avg ' + dailyReportingScore.toFixed(2) + ' / 5'],
     ['Observation (40%)', observationScore.toFixed(2), 'Year-End'],
-    ['Increment', bnd.inc, ''], ['Bonus', bnd.bonus, '']
+    ['Increment', bnd.inc, ''], ['Bonus', bnd.bonus, ''],
+    ['Major tasks missed', ((DATA.majorMissed || []).filter(x => x.staff === staff)).length, 'this year']
   ].map(([l, v, n]) => `<div class="rv-tile"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`).join('');
 }
 
@@ -2007,9 +2010,11 @@ function computeReviewSummaryFor(staff){
   const dailyReportingScore = kpiFraction * 5;
   const finalScore = (dailyReportingScore * 0.60) + observationScore;
   const bnd = reviewBandFor(finalScore);
-  return {header, dept: accum.dept, catLines, dailyReportingScore, observationScore, finalScore, band: bnd.level, inc: bnd.inc, bonus: bnd.bonus};
+  const majorList = (DATA.majorMissed || []).filter(x => x.staff === staff);
+  return {header, dept: accum.dept, catLines, dailyReportingScore, observationScore, finalScore, band: bnd.level, inc: bnd.inc, bonus: bnd.bonus, majorList};
 }
 
+function majorMissedText(l){ return (l && l.length) ? `<b>${l.length}</b> &mdash; ` + l.map(x => esc(x.task) + ' (' + esc(x.period) + ')').join('; ') : 'None'; }
 function reviewScoreTableHtml(s){
   const catRows = s.catLines.map(c => `
     <tr><td>${c.name} (${Math.round(c.weight*100)}%)</td><td>${c.filled ? c.catScore.toFixed(2)+' / '+(c.weight*5).toFixed(2) : '\u2014 not filled'}</td></tr>
@@ -2022,6 +2027,7 @@ function reviewScoreTableHtml(s){
       <tr><td><b>Final Recognition Score</b></td><td><b>${s.finalScore.toFixed(2)} / 5 \u2014 ${s.band}</b></td></tr>
       <tr><td>Increment</td><td>${s.inc}</td></tr>
       <tr><td>Bonus</td><td>${s.bonus}</td></tr>
+      <tr><td>Major tasks missed</td><td>${majorMissedText(s.majorList)}</td></tr>
     </table>
     <div class="rev-disc">${DATA.settings.revNote}</div>
   `;
