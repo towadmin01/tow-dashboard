@@ -2619,9 +2619,8 @@ function remindRows(){
   return out;
 }
 function remindMsg(st, days){
-  const first = String(st).replace(/^(Ps\.|Pastor)\s+/i, '').split(' ')[0];
-  const ds = days.length > 4 ? days.length + ' days (' + fmtDay(days[0]) + ' to ' + fmtDay(days[days.length-1]) + ')' : days.map(fmtDay).join(', ');
-  return 'Hi ' + (/^Ps\./.test(st) ? 'Ps. ' : '') + first + ' \u{1F642} a gentle reminder: your daily report' + (days.length > 1 ? 's' : '') + ' for ' + ds + (days.length > 1 ? ' are' : ' is') + ' still outstanding. Please submit ' + (days.length > 1 ? 'them' : 'it') + ' in the report app (pick each date) before the 5th of next month. Thank you, and God bless! - TOW Admin';
+  const first = String(st).replace(/^(Ps\.|Pastor)\s+/i, '').split(' ')[0], many = days.length > 1;
+  return 'Hi ' + (/^Ps\./.test(st) ? 'Ps. ' : '') + first + ', a gentle reminder: your daily report' + (many ? 's are' : ' is') + ' still outstanding for:\n\n' + days.map(d => '\u2022 *' + fmtDay(d) + '*').join('\n') + '\n\nPlease submit ' + (many ? 'them' : 'it') + ' in the report app (pick each date) before the 5th of next month.\n\nThank you.';
 }
 function remindCardHtml(){
   const rows = remindRows(), esc2 = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
