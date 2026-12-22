@@ -2611,6 +2611,29 @@ function maintEntries(){
   return (DATA.maintenance || []).filter(r => r.report === maintReport && (maintYear === 'all' || r.date.slice(0,4) === maintYear)).sort((a, b) => b.date.localeCompare(a.date));
 }
 let emailStaff = 'all', emailType = 'all', emailFrom = '', emailTo = '', emailShown = 10, emailOpen = true, queueOpen = true;
+let RM_PHONES = null, RM_TRIED = false;
+function remindRows(){
+  const t = new Date(TODAY_KEY + 'T00:00:00'), from = toKey(new Date(t.getFullYear(), t.getMonth() - (t.getDate() <= 5 ? 1 : 0), 1));
+  const out = [];
+  Object.keys(DATA.portfolio || {}).sort().forEach(st => { const m = submissionIssues(st, from, TODAY_KEY).missed; if(m.length) out.push({staff: st, days: m}); });
+  return out;
+}
+function remindMsg(st, days){
+  const first = String(st).replace(/^(Ps\.|Pastor)\s+/i, '').split(' ')[0];
+  const ds = days.length > 4 ? days.length + ' days (' + fmtDay(days[0]) + ' to ' + fmtDay(days[days.length-1]) + ')' : days.map(fmtDay).join(', ');
+  return 'Hi ' + (/^Ps\./.test(st) ? 'Ps. ' : '') + first + ' \u{1F642} a gentle reminder: your daily report' + (days.length > 1 ? 's' : '') + ' for ' + ds + (days.length > 1 ? ' are' : ' is') + ' still outstanding. Please submit ' + (days.length > 1 ? 'them' : 'it') + ' in the report app (pick each date) before the 5th of next month. Thank you, and God bless! - TOW Admin';
+}
+function remindCardHtml(){
+  const rows = remindRows(), esc2 = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const ph = st => (RM_PHONES && RM_PHONES[st]) || '';
+  const body = rows.length ? rows.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eef0f2;flex-wrap:wrap"><div style="flex:1;min-width:150px"><b>${esc2(r.staff)}</b><div style="font-size:12px;color:#777">${r.days.length} day${r.days.length>1?'s':''}: ${esc2(r.days.slice(0,6).map(fmtDay).join(', '))}${r.days.length>6?' \u2026':''}</div></div><a class="rm-wa" data-i="${i}" href="https://wa.me/${ph(r.staff)}?text=${encodeURIComponent(remindMsg(r.staff, r.days))}" target="_blank" rel="noopener" style="background:#25D366;color:#fff;text-decoration:none;padding:5px 12px;border-radius:14px;font-size:12px;font-weight:bold">WhatsApp</a><button class="rm-cp" data-i="${i}" style="padding:4px 10px;border:1px solid #ccc;border-radius:14px;background:#fff;cursor:pointer;font-size:12px">Copy</button></div>`).join('') : '<div style="color:#188038;padding:8px 0">Everyone is up to date. \u{1F389}</div>';
+  return `<div class="card" id="rmCard"><b style="font-size:14px">WhatsApp reminders \u2014 reports still outstanding</b><div style="font-size:12px;color:#777;margin:2px 0 6px">Tap WhatsApp, the message is ready; just press send.${RM_PHONES ? '' : ' (No saved numbers loaded, so you will pick the contact.)'}</div>${body}</div>`;
+}
+function bindRemind(){
+  const rows = remindRows();
+  document.querySelectorAll('#rmCard .rm-cp').forEach(b => b.addEventListener('click', async () => { const r = rows[+b.dataset.i]; try{ await navigator.clipboard.writeText(remindMsg(r.staff, r.days)); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }catch(e){ b.textContent = 'Copy failed'; } }));
+  if(!RM_TRIED){ RM_TRIED = true; try{ const c = reviewCfg(); if(c.api && c.lk) reviewCloudCall('links').then(j => { if(j && j.ok){ RM_PHONES = {}; (j.data || j.links || j.rows || []).forEach(x => { if(x.phone) RM_PHONES[x.staff] = x.phone; }); const el = document.getElementById('rmCard'); if(el && Object.keys(RM_PHONES).length){ el.outerHTML = remindCardHtml(); bindRemind(); } } }).catch(() => {}); }catch(e){} }
+}
 function renderEmails(){
   const el = document.getElementById('view-emails');
   const all = DATA.emails || [];
@@ -2629,7 +2652,7 @@ function renderEmails(){
   const qbody = ql.map(r => `<tr><td style="padding:6px 6px">${esc(r.staff)}</td><td style="padding:6px 6px">${esc(r.type)}</td><td style="padding:6px 6px">${esc(r.missed) || '—'}</td><td style="padding:6px 6px;font-weight:bold;color:${/^no/i.test(r.send) ? '#d93025' : '#188038'}">${/^no/i.test(r.send) ? 'On hold' : 'Will send'}</td></tr>`).join('');
   const btn = 'padding:4px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px';
   const th = 'text-align:left;padding:6px 6px;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid #e3e5e8;';
-  el.innerHTML = `
+  el.innerHTML = remindCardHtml() + `
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">To be sent${qd ? ' — ' + esc(qd) : ''}</b><button id="qTog" style="${btn}">${queueOpen ? 'Hide' : 'Show'}</button></div>
     ${queueOpen ? (ql.length ? `<div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px"><colgroup><col style="width:30%"><col style="width:32%"><col style="width:22%"><col style="width:16%"></colgroup><thead><tr><th style="${th}">Staff</th><th style="${th}">Type</th><th style="${th}">Missed days</th><th style="${th}">Status</th></tr></thead><tbody>${qbody}</tbody></table></div><div style="margin-top:8px;font-size:12px;color:#777">Prepared about 5:00 pm. To hold someone back, set <b>Send?</b> to No in the <b>Email Queue</b> tab of the sheet before 5:30 pm.</div>` : `<div style="margin-top:8px;color:#888;font-size:13px">No queue read yet. It is prepared about 5:00 pm on work days (or run previewFollowUps in Apps Script). If you already ran it, wait 1–2 minutes and reload — Google can delay showing a brand-new tab.</div>`) : ''}</div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">Sent history (${list.length})</b><button id="hTog" style="${btn}">${emailOpen ? 'Hide' : 'Show'}</button></div>
@@ -2641,6 +2664,7 @@ function renderEmails(){
   <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px"><colgroup><col style="width:26%"><col style="width:26%"><col style="width:26%"><col style="width:22%"></colgroup><thead><tr><th style="${th}">Sent</th><th style="${th}">Staff</th><th style="${th}">Type</th><th style="${th}">Missed days</th></tr></thead><tbody>${body}</tbody></table></div>
   ${list.length > emailShown ? `<div style="margin-top:10px"><button id="emailMore" style="${btn}">Show 10 more (${list.length - emailShown} left)</button></div>` : (emailShown > 10 && list.length > 10 ? `<div style="margin-top:10px"><button id="emailLess" style="${btn}">Show less</button></div>` : '')}` : ''}</div>`;
   const on = (id, fn) => { const n = document.getElementById(id); if(n) n.addEventListener(id.startsWith('email') && n.tagName !== 'BUTTON' ? 'change' : 'click', fn); };
+  bindRemind();
   on('qTog', () => { queueOpen = !queueOpen; renderEmails(); });
   on('hTog', () => { emailOpen = !emailOpen; renderEmails(); });
   on('emailSel', e => { emailStaff = e.target.value; emailShown = 10; renderEmails(); });
