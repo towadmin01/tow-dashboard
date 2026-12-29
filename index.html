@@ -469,6 +469,7 @@
   .gl-row{padding:7px 0; border-bottom:1px solid var(--line); font-size:12px; line-height:1.4; break-inside:avoid; page-break-inside:avoid;}
   .gl-hist{margin-top:14px;border-top:1px dashed var(--line);padding-top:8px;font-size:12.5px;color:#6b6552} .gl-hist summary{cursor:pointer;font-weight:700} @media print{.gl-hist{display:none !important}}
   .gl-n{color:#9a927a; font-weight:700;} .gl-t b{display:block; color:var(--navy);} .gl-t i{display:block; font-size:10.5px; color:#8a8369;} .gl-d{color:#3a3626;} .gl-w{text-align:right; font-weight:700;}
+  @media print{.no-print{display:none !important}}
   .gl-note{font-size:11px; color:#6b6552; margin:4px 0 6px;} .gl-foot{margin-top:12px; padding-top:8px; border-top:1px solid var(--line); font-style:italic;}
   @media print{ body.glossary-printing .modal-head{display:none !important;} body.glossary-printing .gl-head{margin-top:0;} .gl-info,.gl-sum span{-webkit-print-color-adjust:exact; print-color-adjust:exact;} }
   .rev-disc{font-size:11.5px; color:#6b6552; font-style:italic; margin:8px 0;}
@@ -896,11 +897,13 @@ async function loadLiveData(){
   // ---- portfolio (current tasks + tasks that ended with the September form revision) ----
   const portfolio = {};
   const taskFull = {};
+  const draftPortfolio = {};
   taskReference.forEach(r => {
     taskFull[r['Task ID']] = r['Full Task Name'];
-    if(r['Active'] !== 'YES') return;
+    const isDraft = String(r['Active'] || '').trim().toUpperCase() === 'DRAFT';
+    if(r['Active'] !== 'YES' && !isDraft) return;
     const staff = r['Staff'];
-    (portfolio[staff] = portfolio[staff] || []).push({
+    (isDraft ? (draftPortfolio[staff] = draftPortfolio[staff] || []) : (portfolio[staff] = portfolio[staff] || [])).push({draft: isDraft,
       id: r['Task ID'], category: r['Category'], full: r['Full Task Name'], short: r['Short Name'], weight: toNum(r['Weight']),
       scored: r['In Score?'] === 'Yes',
       start: toISODate(r['Start Date (blank = from the beginning)']), end: toISODate(r['End Date (blank = still current)']),
@@ -1134,7 +1137,7 @@ async function loadLiveData(){
   const maintenance = maintRows.map(r => ({date: toISODate(r['Date']), report: r['Report'], staff: r['Staff'], task: r['Task'] || '', remark: r['What was done (remarks)'] || '', dayRemark: r['Day remarks'] || ''})).filter(r => r.date && r.report);
   const emails = (emailRows || []).map(r => ({sent: String(r['Sent at'] || '').trim(), staff: r['Staff'] || '', type: r['Type'] || '', missed: r['Missed days'] || '', note: r['Note'] || ''})).filter(r => r.sent && r.staff).sort((a, b) => b.sent.localeCompare(a.sent));
   const emailQueue = (queueRows || []).map(r => ({date: String(r['Date'] || '').trim(), staff: r['Staff'] || '', type: r['Type'] || '', missed: r['Missed days'] || '', send: String(r['Send? (Yes/No)'] || r['Send?'] || '').trim()})).filter(r => r.date && r.staff);
-  return {settings: SET, workdays: wdList, maintenance, emails, emailQueue, daily, dailyDates, weekly, weekStarts, monthly, months, accum, portfolio, adhocLog, weeklyRaw, monthlyRaw, weights, flexSet, taskFull, leaveByStaffDate};
+  return {settings: SET, workdays: wdList, maintenance, emails, emailQueue, daily, dailyDates, weekly, weekStarts, monthly, months, accum, portfolio, draftPortfolio, adhocLog, weeklyRaw, monthlyRaw, weights, flexSet, taskFull, leaveByStaffDate};
 }
 
 // Admin-only sheet shortcut: open this page once with ?me=1 to show the icon on this device (?me=0 hides it)
@@ -1547,12 +1550,14 @@ const staffPicker = document.getElementById('staffPicker');
 function fmtShortDate(k){ return k ? new Date(k+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit', month:'short', year:'numeric'}) : ''; }
 function taskRowHtml(t, n){
   const full = String(t.full || '').replace(/^(weekly|monthly|quarterly|ad-?hoc|every 4 months)\s*[-–—]\s*/i, '');
-  const note = t.end && t.end < TODAY_KEY ? `Scored up to ${fmtShortDate(t.end)}` : (t.scoreFrom && t.scoreFrom > TODAY_KEY ? `Trial period — report it; counts toward the score from ${fmtShortDate(t.scoreFrom)}` : (t.scored ? '' : 'Reported, not scored'));
+  const note = t.draft ? 'PROPOSED \u2014 not yet confirmed' + (t.scoreFrom ? '; trial, counts from ' + fmtShortDate(t.scoreFrom) : '') : t.end && t.end < TODAY_KEY ? `Scored up to ${fmtShortDate(t.end)}` : (t.scoreFrom && t.scoreFrom > TODAY_KEY ? `Trial period — report it; counts toward the score from ${fmtShortDate(t.scoreFrom)}` : (t.scored ? '' : 'Reported, not scored'));
   return `<div class="gl-row"><span class="gl-n">${n}</span><span class="gl-t"><b>${esc(t.short)}</b>${note ? `<i>${esc(note)}</i>` : ''}</span><span class="gl-d">${esc(full)}</span><span class="gl-w">${t.weight}</span></div>`;
 }
 function renderPortfolio(staff){
   document.getElementById('glossaryModalTitle').textContent = 'Task Glossary & Portfolio';
-  const all = DATA.portfolio[staff] || [];
+  const drafts = (DATA.draftPortfolio && DATA.draftPortfolio[staff]) || [];
+  const showDraft = !!(drafts.length && window.GL_DRAFT);
+  const all = (DATA.portfolio[staff] || []).concat(showDraft ? drafts : []);
   const el = document.getElementById('portfolioList');
   const ro = (DATA.settings.schedules || []).find(x => x.staff === staff) || {};
   const acc = DATA.accum[staff] || {};
@@ -1565,7 +1570,9 @@ function renderPortfolio(staff){
   const cats = order.concat(Object.keys(cur).filter(k => !order.includes(k))).filter(k => cur[k] && cur[k].length);
   const flex = DATA.flexSet.has(staff);
   const logo = (document.querySelector('.header-logo') || {}).src || '';
-  let html = `<div class="gl-head">
+  const draftBar = drafts.length ? `<div class="no-print" style="background:#FFF2CC;border:1px dashed #C9A227;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="cursor:pointer"><input type="checkbox" id="glDraftTog" ${showDraft ? 'checked' : ''}> <b>Show proposed (draft) tasks</b></label><span style="color:#7a5200">${drafts.length} proposed task${drafts.length > 1 ? 's' : ''} \u2014 not live and not scored until confirmed.</span></div>` : '';
+  const draftBanner = showDraft ? `<div style="background:#FFF2CC;border:1.5px dashed #C9A227;color:#7a5200;border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact"><b>DRAFT \u2014 PROPOSED, NOT YET CONFIRMED.</b> Includes ${drafts.length} proposed task${drafts.length > 1 ? 's' : ''} for leadership review. Not live and not used in any score until confirmed.</div>` : '';
+  let html = draftBar + draftBanner + `<div class="gl-head">
       ${logo ? `<img src="${logo}" alt="">` : ''}
       <div><div class="gl-brand">Tabernacle of Worship</div><div class="gl-title">Task Glossary &amp; Portfolio</div><div class="gl-sub">Performance Management System</div></div></div>
     <div class="gl-info">
@@ -1574,7 +1581,7 @@ function renderPortfolio(staff){
       <div><span>Department</span><b>${esc(dept || '—')}</b></div>
       <div><span>Schedule</span><b>${flex ? 'Flexible' : 'Full-time'}</b></div>
       <div><span>As at</span><b>${esc(fmtShortDate(TODAY_KEY))}</b></div>
-      <div><span>Current tasks</span><b>${current.length}</b></div>
+      <div><span>${showDraft ? 'Proposed tasks' : 'Current tasks'}</span><b>${current.length}</b></div>
     </div>`;
   if(!all.length){ el.innerHTML = html + '<div class="empty">No active tasks on file.</div>'; return; }
   html += `<div class="gl-sum">${cats.map(c => `<span><b>${cur[c].length}</b> ${esc(c)}</span>`).join('')}</div>`;
@@ -1593,6 +1600,7 @@ function renderPortfolio(staff){
     html += h2 + '</details>';
   }
   el.innerHTML = html;
+  const tg = document.getElementById('glDraftTog'); if(tg) tg.addEventListener('change', () => { window.GL_DRAFT = tg.checked; renderPortfolio(staff); });
 }
 
 
