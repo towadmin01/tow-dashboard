@@ -1836,7 +1836,7 @@ function saveReviewData(staff, data){
 }
 
 function ratingSelect(cls, value){
-  const opts = ['','1','2','3','4','5'].map(v => `<option value="${v}" ${String(value||'')===v?'selected':''}>${v||'—'}</option>`).join('');
+  const base = ['','1','2','3','4','5'], half = /^[1-4]\.5$/.test(String(value||'')) ? [String(value)] : [], opts = base.concat(half).sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a - b)).map(v => `<option value="${v}" ${String(value||'')===v?'selected':''}>${v||'—'}</option>`).join('');
   return `<select class="${cls}">${opts}</select>`;
 }
 
@@ -1871,6 +1871,8 @@ function reviewFieldBlock(key, label, val){
   `;
 }
 
+function ensureRatingOpt(sel, v){ if(!sel || !v || Array.from(sel.options).some(o => o.value === v)) return; const o = new Option(v, v); const after = Array.from(sel.options).find(x => x.value !== '' && parseFloat(x.value) > parseFloat(v)); sel.add(o, after || null); }
+function setHalfPoints(on){ document.querySelectorAll('#reviewCategories .rev-crit select').forEach(sel => { ['1.5','2.5','3.5','4.5'].forEach(v => { if(on) ensureRatingOpt(sel, v); else if(sel.value !== v){ const o = Array.from(sel.options).find(x => x.value === v); if(o) o.remove(); } }); }); }
 function openQuickEntry(staff){
   const old = document.getElementById('qeOv'); if(old) old.remove();
   const crits = []; REVIEW_STRUCTURE.forEach(cat => cat.criteria.forEach((c, i) => crits.push({key: cat.code + '_' + i, cat: cat.code + '. ' + cat.name, title: c.title})));
@@ -1880,9 +1882,9 @@ function openQuickEntry(staff){
   let lastCat = '', rows = '';
   crits.forEach(c => {
     if(c.cat !== lastCat){ lastCat = c.cat; rows += `<tr><td colspan="3" style="background:#1F3864;color:#fff;font-weight:700;font-size:12px;padding:5px 8px">${esc(c.cat)}</td></tr>`; }
-    rows += `<tr><td style="padding:5px 8px;font-size:13px;border-bottom:1px solid #eee">${esc(c.title)}</td><td style="text-align:center;border-bottom:1px solid #eee"><input class="qe-in" data-k="${c.key}" data-w="Self" maxlength="1" inputmode="numeric" autocomplete="off" style="width:38px;text-align:center;font-size:16px;padding:4px;border:1.5px solid #bbb;border-radius:6px"></td><td style="text-align:center;border-bottom:1px solid #eee"><input class="qe-in" data-k="${c.key}" data-w="Lead" maxlength="1" inputmode="numeric" autocomplete="off" style="width:38px;text-align:center;font-size:16px;padding:4px;border:1.5px solid #bbb;border-radius:6px"></td></tr>`;
+    rows += `<tr><td style="padding:5px 8px;font-size:13px;border-bottom:1px solid #eee">${esc(c.title)}</td><td style="text-align:center;border-bottom:1px solid #eee"><input class="qe-in" data-k="${c.key}" data-w="Self" maxlength="3" inputmode="decimal" autocomplete="off" style="width:48px;text-align:center;font-size:16px;padding:4px;border:1.5px solid #bbb;border-radius:6px"></td><td style="text-align:center;border-bottom:1px solid #eee"><input class="qe-in" data-k="${c.key}" data-w="Lead" maxlength="3" inputmode="decimal" autocomplete="off" style="width:48px;text-align:center;font-size:16px;padding:4px;border:1.5px solid #bbb;border-radius:6px"></td></tr>`;
   });
-  ov.innerHTML = `<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">Quick entry \u2014 ${esc(staff)}</b><span><select id="qePer" class="orientation-select"><option value="final">Year-End</option><option value="mid">Mid-Year</option></select> <button id="qeX" style="padding:4px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer">Close</button></span></div><div style="font-size:12px;color:#777;margin:4px 0 8px">Type 1 to 5. It moves to the next box by itself: down the Self column first, then the Lead column. Backspace goes back. Leave a box empty to skip.</div><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;font-size:11px;color:#999;padding:4px 8px">CRITERION</th><th style="font-size:11px;color:#999;width:60px">SELF</th><th style="font-size:11px;color:#999;width:60px">LEAD</th></tr></thead><tbody>${rows}</tbody></table><div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button id="qeSave" style="background:#1F3864;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer">Save</button><span id="qeMsg" style="font-size:12px;color:#188038"></span></div></div>`;
+  ov.innerHTML = `<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">Quick entry \u2014 ${esc(staff)}</b><span><select id="qePer" class="orientation-select"><option value="final">Year-End</option><option value="mid">Mid-Year</option></select> <button id="qeX" style="padding:4px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer">Close</button></span></div><div style="font-size:12px;color:#777;margin:4px 0 8px">Type 1 to 5. It moves to the next box by itself: down the Self column first, then the Lead column. For a half point (3.5), type 3 and then press the . key. Backspace goes back. Leave a box empty to skip.</div><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;font-size:11px;color:#999;padding:4px 8px">CRITERION</th><th style="font-size:11px;color:#999;width:60px">SELF</th><th style="font-size:11px;color:#999;width:60px">LEAD</th></tr></thead><tbody>${rows}</tbody></table><div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button id="qeSave" style="background:#1F3864;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer">Save</button><span id="qeMsg" style="font-size:12px;color:#188038"></span></div></div>`;
   document.body.appendChild(ov);
   const ins = Array.from(ov.querySelectorAll('.qe-in')), order = ins.filter(i => i.dataset.w === 'Self').concat(ins.filter(i => i.dataset.w === 'Lead'));
   const per = () => document.getElementById('qePer').value;
@@ -1892,12 +1894,13 @@ function openQuickEntry(staff){
   load(); document.getElementById('qePer').addEventListener('change', load);
   order.forEach((inp, n) => {
     inp.addEventListener('input', () => {
-      const v = inp.value.trim(); if(v && !/^[1-5]$/.test(v)){ inp.value = ''; return; }
+      const v = inp.value.trim(); if(/^[1-4]\.$/.test(v)) return; if(v && !/^([1-5]|[1-4]\.5)$/.test(v)){ inp.value = ''; return; }
       if(inp.dataset.w === 'Self') unlock();
-      const m = main(inp.dataset.k, cls(inp)); if(m){ m.disabled = false; m.value = v; m.dispatchEvent(new Event('change', {bubbles: true})); }
+      const m = main(inp.dataset.k, cls(inp)); if(m){ m.disabled = false; ensureRatingOpt(m, v); m.value = v; m.dispatchEvent(new Event('change', {bubbles: true})); }
       if(v && order[n + 1]) order[n + 1].focus();
     });
-    inp.addEventListener('keydown', e => { if(e.key === 'Backspace' && !inp.value && order[n - 1]){ e.preventDefault(); order[n - 1].focus(); order[n - 1].select(); } if(e.key === 'Enter' && order[n + 1]){ e.preventDefault(); order[n + 1].focus(); } });
+    inp.addEventListener('keydown', e => {
+      if((e.key === '.' || e.key === '+') && !inp.value && order[n - 1]){ e.preventDefault(); const pv = order[n - 1], m0 = main(pv.dataset.k, cls(pv)); if(/^[1-4]$/.test(pv.value)) pv.value += '.5'; else if(/^[1-4]\.5$/.test(pv.value)) pv.value = pv.value[0]; if(m0 && pv.value){ ensureRatingOpt(m0, pv.value); m0.value = pv.value; m0.dispatchEvent(new Event('change', {bubbles: true})); } return; } if(e.key === 'Backspace' && !inp.value && order[n - 1]){ e.preventDefault(); order[n - 1].focus(); order[n - 1].select(); } if(e.key === 'Enter' && order[n + 1]){ e.preventDefault(); order[n + 1].focus(); } });
     inp.addEventListener('focus', () => inp.select());
   });
   document.getElementById('qeX').onclick = () => ov.remove();
@@ -1942,13 +1945,19 @@ function renderReviewCategories(staff){
   document.querySelectorAll('.rev-header-input').forEach(el => {
     el.addEventListener('input', () => computeReviewScore(staff));
   });
+  container.querySelectorAll('.rev-crit select').forEach(sel => { sel.title = 'Double-click to allow half points (e.g. 3.5)'; });
+  if(!container._halfBound){ container._halfBound = true;
+  container.addEventListener('dblclick', e => { const sel = e.target.closest && e.target.closest('.rev-crit select'); if(!sel || sel.disabled) return; ['1.5','2.5','3.5','4.5'].forEach(v => ensureRatingOpt(sel, v)); setTimeout(() => { try{ sel.showPicker(); }catch(x){} }, 30); });
+  container.addEventListener('keydown', e => { const sel = e.target.closest && e.target.closest('.rev-crit select'); if(!sel || sel.disabled || (e.key !== '.' && e.key !== '+')) return; e.preventDefault(); const v = sel.value; if(/^[1-4]$/.test(v)){ ensureRatingOpt(sel, v + '.5'); sel.value = v + '.5'; } else if(/^[1-4]\.5$/.test(v)) sel.value = v[0]; else return; sel.dispatchEvent(new Event('change', {bubbles: true})); });
+  }
   const selfEls = () => container.querySelectorAll('select.mid-self, select.final-self, .mid-selfRemark, .final-selfRemark');
   if(REVIEW_CLOUD){
     selfEls().forEach(el => { el.disabled = true; });
     container.insertAdjacentHTML('afterbegin', `<div id="rvSelfBar" style="background:#FFF2CC;border:1px dashed #C9A227;border-radius:8px;padding:9px 12px;margin-bottom:10px;font-size:12.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="cursor:pointer"><input type="checkbox" id="rvSelfTog"> <b>Enter ${esc(staff)}'s Self ratings from the printed form</b></label><span id="rvSelfOpt" style="display:none"><select id="rvSelfPeriod" class="orientation-select"><option value="final">Year-End</option><option value="mid">Mid-Year</option></select> <label><input type="checkbox" id="rvSelfSub" checked> mark as submitted</label></span><span style="color:#7a5200">Otherwise Self ratings come from the staff's own link.</span></div>`);
     document.getElementById('rvSelfTog').addEventListener('change', e => { selfEls().forEach(el => { el.disabled = !e.target.checked; }); document.getElementById('rvSelfOpt').style.display = e.target.checked ? 'inline' : 'none'; });
   }
-  container.insertAdjacentHTML('afterbegin', '<div style="margin-bottom:10px"><button id="rvQuickBtn" style="background:#1F3864;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;font-size:13px">Quick entry for a printed form</button> <span style="font-size:12px;color:#777">Type the ratings one after the other, no scrolling.</span></div>');
+  container.insertAdjacentHTML('afterbegin', '<div style="margin-bottom:10px"><button id="rvQuickBtn" style="background:#1F3864;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;font-size:13px">Quick entry for a printed form</button> <span style="font-size:12px;color:#777">Type the ratings one after the other, no scrolling.</span> <label style="font-size:12px;margin-left:10px;cursor:pointer"><input type="checkbox" id="rvHalfTog"> allow half points (3.5) in all dropdowns</label></div>');
+  document.getElementById('rvHalfTog').addEventListener('change', e => setHalfPoints(e.target.checked));
   document.getElementById('rvQuickBtn').addEventListener('click', () => openQuickEntry(staff));
   try{ renderRatingStatus(); }catch(e){}
   const rs = document.getElementById('reviewStatus'); if(rs) rs.innerHTML = reviewStatusHtml(staff);
