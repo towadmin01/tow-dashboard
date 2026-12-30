@@ -475,6 +475,7 @@
   .gl-hist{margin-top:14px;border-top:1px dashed var(--line);padding-top:8px;font-size:12.5px;color:#6b6552} .gl-hist summary{cursor:pointer;font-weight:700} @media print{.gl-hist{display:none !important}}
   .gl-n{color:#9a927a; font-weight:700;} .gl-t b{display:block; color:var(--navy);} .gl-t i{display:block; font-size:10.5px; color:#8a8369;} .gl-d{color:#3a3626;} .gl-w{text-align:right; font-weight:700;}
   @media print{.no-print{display:none !important}}
+  select.rv-missing{outline:2px solid #d93025;background:#fdecea}
   .gl-note{font-size:11px; color:#6b6552; margin:4px 0 6px;} .gl-foot{margin-top:12px; padding-top:8px; border-top:1px solid var(--line); font-style:italic;}
   @media print{ body.glossary-printing .modal-head{display:none !important;} body.glossary-printing .gl-head{margin-top:0;} .gl-info,.gl-sum span{-webkit-print-color-adjust:exact; print-color-adjust:exact;} }
   .rev-disc{font-size:11.5px; color:#6b6552; font-style:italic; margin:8px 0;}
@@ -1900,7 +1901,7 @@ function openQuickEntry(staff){
     inp.addEventListener('focus', () => inp.select());
   });
   document.getElementById('qeX').onclick = () => ov.remove();
-  document.getElementById('qeSave').onclick = () => { document.getElementById('reviewSaveBtn').click(); const m = document.getElementById('qeMsg'); m.textContent = 'Saving\u2026 see the Save button for the result.'; };
+  document.getElementById('qeSave').onclick = () => { const m = document.getElementById('qeMsg'); m.style.color = '#188038'; m.textContent = 'Saving\u2026 see the Save button for the result.'; document.getElementById('reviewSaveBtn').click(); };
   if(order[0]) order[0].focus();
 }
 function renderReviewCategories(staff){
@@ -2026,9 +2027,34 @@ function computeReviewScore(staff){
 
 document.getElementById('reviewStaffPicker').addEventListener('change', (e) => renderReviewCategories(e.target.value));
 document.getElementById('reviewFromSel').addEventListener('change', (e) => { setScoreFrom(e.target.value); renderReviewCategories(reviewStaffPicker.value); });
+function reviewMissing(data){
+  const out = [], crits = [];
+  REVIEW_STRUCTURE.forEach(cat => cat.criteria.forEach((c, i) => crits.push({key: cat.code + '_' + i, title: c.title, cat: cat.code})));
+  [['mid', 'Mid-Year'], ['final', 'Year-End']].forEach(([p, pl]) => ['Self', 'Lead'].forEach(w => {
+    const f = p + w, vals = crits.map(c => ((data[c.key] || {})[f] || '').trim());
+    if(vals.some(v => v) && vals.some(v => !v)) out.push({p, pl, w, f, miss: crits.filter((c, i) => !vals[i])});
+  }));
+  return out;
+}
+function flagMissing(list){
+  document.querySelectorAll('.rv-missing').forEach(e => e.classList.remove('rv-missing'));
+  document.querySelectorAll('.qe-in').forEach(e => { e.style.borderColor = '#bbb'; e.style.background = ''; });
+  const cls = x => (x.p === 'mid' ? 'mid-' : 'final-') + x.w.toLowerCase();
+  list.forEach(x => x.miss.forEach(c => {
+    const el = document.querySelector('.rev-crit[data-key="' + c.key + '"] select.' + cls(x)); if(el) el.classList.add('rv-missing');
+    const q = document.querySelector('.qe-in[data-k="' + c.key + '"][data-w="' + x.w + '"]'); if(q && ((document.getElementById('qePer') || {}).value || 'final') === x.p){ q.style.borderColor = '#d93025'; q.style.background = '#fdecea'; }
+  }));
+  let box = document.getElementById('rvMissBox');
+  if(!list.length){ if(box) box.remove(); return; }
+  if(!box){ box = document.createElement('div'); box.id = 'rvMissBox'; box.style.cssText = 'background:#fdecea;border:1.5px solid #d93025;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;color:#7a0b0b'; document.getElementById('reviewCategories').insertAdjacentElement('afterbegin', box); }
+  box.innerHTML = '<b>Not saved \u2014 please complete the whole list first.</b><br>' + list.map(x => `<b>${x.pl} ${x.w}</b>: ${x.miss.length} missing \u2014 ` + x.miss.slice(0, 6).map(c => esc(c.cat + '. ' + c.title)).join('; ') + (x.miss.length > 6 ? ' \u2026' : '')).join('<br>');
+  box.scrollIntoView({block: 'center', behavior: 'smooth'});
+}
 document.getElementById('reviewSaveBtn').addEventListener('click', () => {
   const staff = reviewStaffPicker.value;
   const data = collectReviewData();
+  const miss = reviewMissing(data); flagMissing(miss);
+  if(miss.length){ const b0 = document.getElementById('reviewSaveBtn'), o0 = b0.innerHTML; b0.textContent = 'Not saved \u2014 incomplete'; setTimeout(() => { b0.innerHTML = o0; }, 2500); const qm = document.getElementById('qeMsg'); if(qm){ qm.style.color = '#d93025'; qm.textContent = 'Not saved \u2014 ' + miss.map(x => x.pl + ' ' + x.w + ': ' + x.miss.length + ' missing').join('; ') + '. Red boxes are missing.'; } return; }
   saveReviewData(staff, data);
   const btn = document.getElementById('reviewSaveBtn');
   const orig = btn.innerHTML;
