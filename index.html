@@ -1950,6 +1950,7 @@ function renderReviewCategories(staff){
   }
   container.insertAdjacentHTML('afterbegin', '<div style="margin-bottom:10px"><button id="rvQuickBtn" style="background:#1F3864;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;font-size:13px">Quick entry for a printed form</button> <span style="font-size:12px;color:#777">Type the ratings one after the other, no scrolling.</span></div>');
   document.getElementById('rvQuickBtn').addEventListener('click', () => openQuickEntry(staff));
+  try{ renderRatingStatus(); }catch(e){}
   const rs = document.getElementById('reviewStatus'); if(rs) rs.innerHTML = reviewStatusHtml(staff);
   computeReviewScore(staff);
 }
@@ -2062,8 +2063,8 @@ document.getElementById('reviewSaveBtn').addEventListener('click', () => {
   if(reviewCfg().api && reviewCfg().lk){
     btn.textContent = 'Saving…';
     const selfOn = document.getElementById('rvSelfTog') && document.getElementById('rvSelfTog').checked;
-    reviewCloudCall('saveLead', {staff, data}).then(j => { if(!j.ok) return j; if(!selfOn) return j; return reviewCloudCall('saveSelfByLead', {staff, data, period: document.getElementById('rvSelfPeriod').value, submit: document.getElementById('rvSelfSub').checked}); }).then(j => { if(j.ok){ done('Saved to the shared review \u2713'); loadReviewCloud(); } else done('Not saved: ' + (j.error || 'error \u2014 re-deploy the script if this is new')); }).catch(() => done('Saved on this device only (no connection)'));
-  } else done('Saved to this browser \u2713');
+    reviewCloudCall('saveLead', {staff, data}).then(j => { if(!j.ok) return j; if(!selfOn) return j; return reviewCloudCall('saveSelfByLead', {staff, data, period: document.getElementById('rvSelfPeriod').value, submit: document.getElementById('rvSelfSub').checked}); }).then(j => { if(j.ok){ done('Saved to the shared review \u2713'); loadReviewCloud().then(() => renderRatingStatus()); } else done('Not saved: ' + (j.error || 'error \u2014 re-deploy the script if this is new')); }).catch(() => done('Saved on this device only (no connection)'));
+  } else { done('Saved to this browser \u2713'); try{ renderRatingStatus(); }catch(e){} }
 });
 function computeReviewSummaryFor(staff){
   const stored = applyCloudToStored(staff, loadReviewData(staff));
@@ -2826,6 +2827,21 @@ function reviewCycleDone(info){
   if(!REVIEW_CLOUD) return false;
   const staff = Object.keys(DATA.portfolio);
   return staff.length && staff.every(s => REVIEW_CLOUD[s] && REVIEW_CLOUD[s].__submitted && REVIEW_CLOUD[s].__submitted[info.c.id]);
+}
+function ratingCount(data, field){ let n = 0, t = 0; REVIEW_STRUCTURE.forEach(cat => cat.criteria.forEach((c, i) => { t++; if((((data[cat.code + '_' + i] || {})[field]) || '').toString().trim()) n++; })); return {n, t}; }
+function renderRatingStatus(){
+  const host = document.getElementById('view-review'); if(!host || !DATA) return;
+  let box = document.getElementById('reviewAll');
+  if(!box){ box = document.createElement('div'); box.id = 'reviewAll'; const rs = document.getElementById('reviewStatus'); rs.insertAdjacentElement('afterend', box); }
+  const staff = Object.keys(DATA.portfolio || {}).sort(), cols = [['midSelf', 'Mid-Year', 'Self'], ['midLead', 'Mid-Year', 'Lead'], ['finalSelf', 'Year-End', 'Self'], ['finalLead', 'Year-End', 'Lead']];
+  const rows = staff.map(st => { const d = applyCloudToStored(st, loadReviewData(st)); return {st, c: cols.map(x => ratingCount(d, x[0]))}; });
+  const cell = x => x.n === x.t ? '<span style="color:#188038;font-weight:700">\u2713</span>' : (x.n ? `<span style="background:#FFF2CC;color:#9C6500;border-radius:10px;padding:1px 8px;font-weight:700">${x.n}/${x.t}</span>` : '<span style="background:#fdecea;color:#9C0006;border-radius:10px;padding:1px 8px;font-weight:700">not rated</span>');
+  const miss = i => rows.filter(r => r.c[i].n < r.c[i].t).length;
+  const sum = [[2, 'Year-End Self'], [3, 'Year-End Lead'], [0, 'Mid-Year Self'], [1, 'Mid-Year Lead']].map(([i, l]) => `<span style="margin-right:12px"><b style="color:${miss(i) ? '#9C0006' : '#188038'}">${miss(i)}</b> ${l} outstanding</span>`).join('');
+  const th = 'text-align:center;font-size:11px;color:#777;padding:4px 6px;border-bottom:1.5px solid #1F3864';
+  box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">Who still needs ratings</b><button id="raTog" style="padding:4px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">${window.RA_OPEN === false ? 'Show' : 'Hide'}</button></div><div style="font-size:12.5px;margin:6px 0">${sum}</div>${window.RA_OPEN === false ? '' : `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr><th style="${th};text-align:left">Staff</th><th style="${th}">Mid-Year<br>Self</th><th style="${th}">Mid-Year<br>Lead</th><th style="${th};background:#EEF3FC">Year-End<br>Self</th><th style="${th};background:#EEF3FC">Year-End<br>Lead</th></tr></thead><tbody>${rows.map(r => `<tr class="ra-row" data-st="${esc(r.st)}" style="cursor:pointer"><td style="padding:6px;border-bottom:1px solid #eee">${esc(r.st)}</td>${r.c.map((x, i) => `<td style="text-align:center;padding:6px;border-bottom:1px solid #eee;${i > 1 ? 'background:#F7F9FD' : ''}">${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div style="font-size:11px;color:#888;margin-top:4px">Tap a name to open their review.</div>`}</div>`;
+  document.getElementById('raTog').onclick = () => { window.RA_OPEN = window.RA_OPEN === false; renderRatingStatus(); };
+  box.querySelectorAll('.ra-row').forEach(tr => tr.onclick = () => { reviewStaffPicker.value = tr.dataset.st; reviewStaffPicker.dispatchEvent(new Event('change')); window.scrollTo({top: document.getElementById('reviewCategories').offsetTop - 80, behavior: 'smooth'}); });
 }
 function renderReviewBanner(){
   const el = document.getElementById('reviewBanner'); if(!el) return;
